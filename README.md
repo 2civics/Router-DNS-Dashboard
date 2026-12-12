@@ -201,8 +201,21 @@ $Shortcut.Save()
 * **Resetting Your Profiles:**
   Delete `%APPDATA%\RouterDnsDashboard\profiles.json` and relaunch the app to trigger the First-Time Setup dialog again.
 
+  ## Release Notes
+
+### v1.0.0 — Initial Release
+* **Live DNS Cache Dashboard:** Radial Cache Hit Ratio gauge, local vs. forwarded query breakdown, insertions, evictions/expirations, memory stats, and DoT/DoH blocked packet counters.
+* **Auto-Detection Across Router Platforms:** Automatically identifies OS/firmware, DNS engine, and firewall without manual configuration:
+  * **Routers / OS:** GL.iNet (4.x & `op24`), OpenWrt (19.x–24.10+), Asuswrt-Merlin, DD-WRT, FreshTomato, UniFi OS / EdgeOS, OPNsense, and pfSense.
+  * **DNS Engines:** `dnsmasq` (`SIGUSR1` stats via `logread`, `journalctl`, or syslog), `Unbound` (`unbound-control`), and `AdGuard Home` port-`53` detection.
+  * **Firewalls & Flows:** `nftables` (`fw4`), `iptables` / `ip6tables` (`fw3`), and BSD `pf` (`pfctl`), plus live port-`53` flows (`nf_conntrack`, `conntrack -L`, or `pfctl -ss`).
+* **WireGuard DNS Path Inspection:** Shows `wg show` peer status, verifies port-`53` listener bindings for WireGuard clients, and surfaces WireGuard DNS firewall/NAT packet counters.
+* **Searchable DNS Firewall Audit & Raw Snapshot:** Filter firewall/NAT rules across ports `53`, `853`, and `443`, or inspect the full raw SSH probe output.
+* **First-Time Setup & Profile Manager:** Prompts on first launch (no hardcoded router IPs or keys) and saves profiles per user to `%APPDATA%\RouterDnsDashboard\profiles.json` with an SSH key browser and optional `sudo -n` support.
+* **Desktop Polish:** Auto-detects Windows Dark/Light mode with a live toggle, auto-refresh (`Off`, `15s`, `30s`, `60s`), clipboard summary export, `-ShowConsole` debug switch, and clean `ssh.exe` teardown on exit.
+
 ---
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE) — Copyright (c) 2026 Danny Wareham (`waresoft` / `2civics`).
