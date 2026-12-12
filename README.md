@@ -12,6 +12,10 @@ No agents to install on your router, no browser tabs, and no hardcoded personal 
 
 ---
 
+<img width="1216" height="783" alt="Screenshot 2026-12-12 152107" src="https://github.com/user-attachments/assets/6ef766aa-5548-4577-bee3-3e573f06819d" />
+
+---
+
 ## What It Shows
 
 * **Cache Efficiency & Traffic Split**
