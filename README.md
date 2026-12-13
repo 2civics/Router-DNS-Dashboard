@@ -1,7 +1,7 @@
 # Router DNS Dashboard
 
 [![PowerShell Gallery](https://img.shields.io/powershellgallery/v/Router_DNSDashboard?label=PowerShell%20Gallery&color=0078D6&cacheSeconds=3600)](https://www.powershellgallery.com/packages/Router_DNSDashboard/)
-[![GitHub Release](https://img.shields.io/github/v/release/2civics/Router-DNS-Dashboard?label=GitHub%20Release&color=2EA44F&cacheSeconds=3600)](https://github.com/2civics/Router-DNS-Dashboard/releases/tag/v1.0.1)
+[![GitHub Release](https://img.shields.io/github/v/release/2civics/Router-DNS-Dashboard?label=GitHub%20Release&color=2EA44F&cacheSeconds=3600)](https://github.com/2civics/Router-DNS-Dashboard/releases/tag/v1.0.2)
 [![PowerShell 5.1 | 7.x](https://img.shields.io/badge/PowerShell-5.1%20%7C%207.x-5391FE)](https://www.powershellgallery.com/packages/Router_DNSDashboard/)
 [![Platform Windows](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6)](https://github.com/2civics/Router-DNS-Dashboard)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -12,7 +12,7 @@ No agents to install on your router, no browser tabs, and no hardcoded personal 
 
 ---
 
-<img width="1216" height="783" alt="Screenshot 2026-12-13 033733" src="https://github.com/user-attachments/assets/e6b2bd8f-0edb-48ed-9aa7-62af46b03f97" />
+<img width="1216" height="783" alt="Screenshot 2026-12-13 135458" src="https://github.com/user-attachments/assets/4d689ad8-447f-43a0-9261-9c55e2750342" />
 
 ---
 
@@ -206,6 +206,12 @@ $Shortcut.Save()
   Delete `%APPDATA%\RouterDnsDashboard\profiles.json` and relaunch the app to trigger the First-Time Setup dialog again.
 
   ## Release Notes
+
+## 1.0.2 - DNS Redirected (Port 53) counter
+
+- Add DNS Redirected counter to track port 53 bypass attempts intercepted via NAT (iptables, nftables, and BSD pf)
+- Include DNS Redirected count in the UI summary bar and copied clipboard report
+- Switch bottom stat bar from UniformGrid to proportional Grid so Memory / Avg never clips at smaller widths
 
 ### 1.0.1 - Bug fixes and audit improvements
 
