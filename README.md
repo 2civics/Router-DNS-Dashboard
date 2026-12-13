@@ -158,7 +158,7 @@ $Shortcut.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershe
 $Shortcut.Arguments = "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ScriptPath`""
 $Shortcut.WorkingDirectory = Split-Path -Path $ScriptPath -Parent
 $Shortcut.WindowStyle = 7
-$Shortcut.Description = "Router DNS & WireGuard Dashboard"
+$Shortcut.Description = "Router DNS Dashboard"
 $Shortcut.Save()
 ```
 
@@ -175,7 +175,7 @@ $Shortcut.TargetPath = (Get-Command pwsh.exe).Source
 $Shortcut.Arguments = "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ScriptPath`""
 $Shortcut.WorkingDirectory = Split-Path -Path $ScriptPath -Parent
 $Shortcut.WindowStyle = 7
-$Shortcut.Description = "Router DNS & WireGuard Dashboard"
+$Shortcut.Description = "Router DNS Dashboard"
 $Shortcut.Save()
 ```
 
