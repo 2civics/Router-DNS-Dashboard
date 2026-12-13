@@ -1,6 +1,6 @@
 <#PSScriptInfo
 
-.VERSION 1.0.1
+.VERSION 1.0.2
 
 .GUID be258963-0c05-4b09-bd95-100092ef9ab7
 
@@ -17,6 +17,11 @@
 .PROJECTURI https://github.com/2civics/Router-DNS-Dashboard
 
 .RELEASENOTES
+1.0.2 - DNS Redirected (Port 53) counter
+- Add DNS Redirected counter to track port 53 bypass attempts intercepted via NAT (iptables, nftables, and BSD pf)
+- Include DNS Redirected count in the UI summary bar and copied clipboard report
+- Switch bottom stat bar from UniformGrid to proportional Grid so Memory / Avg never clips at smaller widths
+
 1.0.1 - Bug fixes and audit improvements
 - Fix DoT/DoH blocked packet counter for OpenWrt fw3/fw4 jump/zone targets, nft/ipset DoH/DoT sets, and pf port lists
 - Add Source and Destination IP columns (and search filtering + numeric Pkts sorting) to DNS Firewall Audit
@@ -38,6 +43,8 @@
     Universal Router DNS Cache & WireGuard Dashboard (WPF)
 .DESCRIPTION
     A Windows desktop app that connects to your router over SSH to show how well DNS caching is working, where lookups are sent, WireGuard VPN activity, and DNS firewall rules. Auto-detects GL.iNet, OpenWrt, Merlin, UniFi, and pfSense/OPNsense, saves multiple router profiles, and adapts to Dark or Light mode.
+
+
 
 
 
@@ -1397,10 +1404,11 @@ function Parse-RouterTelemetry {
     }
     $fwEngine = if ($fwEngines.Count -gt 0) { ($fwEngines -join ' + ') } else { 'None' }
 
-    $dnsRules    = New-Object System.Collections.Generic.List[object]
-    $wgDnsRules  = New-Object System.Collections.Generic.List[object]
-    $wgDnsPkts   = [int64]0
-    $blockedPkts = [int64]0
+    $dnsRules     = New-Object System.Collections.Generic.List[object]
+    $wgDnsRules   = New-Object System.Collections.Generic.List[object]
+    $wgDnsPkts    = [int64]0
+    $blockedPkts  = [int64]0
+    $redirectPkts = [int64]0
 
     $dnsPattern = '(?i)(dpt:(?:53|853|443)\b|dports\s+[0-9,]*?(?:53|853|443)\b|\bdport\s+(?:\{[^}]*\b)?(?:domain|53|853|443|https)\b|\bport\s*=\s*(?:domain|53|853|443|https)\b|\bport\s+(?:domain|53|853|443|https)\b|\bport\s*(?:=\s*)?\{[^}]*\b(?:domain|53|853|443|https)\b|(?:redirect|dnat(?:\s+ip6?)?)\s+to\s+[^;\s]*:53\b|(?:^|[\s:.,;_/\-@"''!=])(?:dns(?:masq|crypt|filter|proxy|[46])?|doh[46]?|dot|adguard\w*|unbound|5453|5353|3053)(?:$|[\s:.,;_/\-"'']))'
 
@@ -1422,16 +1430,22 @@ function Parse-RouterTelemetry {
         }
     }
 
-    $directBlockedChains = @{}
+    $directBlockedChains  = @{}
+    $directRedirectChains = @{}
     foreach ($r in $dnsRules) {
         if ($null -eq $r) { continue }
         $isJump = ($r.Target -match '^(?:JUMP|GOTO):')
         $isBlk  = ($r.Target -match '(?:^|[:_\-\s])(DROP|REJECT|BLOCK|TARPIT)(?:$|[:_\-\s])' -or $r.Target -match '^(LOGDROP|DROPLOG|LOGREJECT)$')
+        $isRdr  = ($r.Target -match '(?:^|[:_\-\s])(REDIRECT|DNAT|RDR|TPROXY)(?:$|[:_\-\s])')
         if (-not $isJump -and $isBlk) {
             $directBlockedChains[($r.Table + '|' + $r.Chain)] = $true
         }
+        if (-not $isJump -and $isRdr) {
+            $directRedirectChains[($r.Table + '|' + $r.Chain)] = $true
+        }
     }
 
+    $port53Pattern = '(?i)(dpt:53\b|dports\s+[0-9,]*\b53\b|\bdport\s+(?:\{[^}]*\b)?(?:domain|53)\b|\bport\s*(?:=\s*)?(?:\{[^}]*\b)?(?:domain|53)\b|(?:redirect|dnat(?:\s+ip6?)?)\s+to\s+\S*:(?:domain|53)\b|\bredir\s+ports\s+53\b|\bto:\S*:53\b)'
     foreach ($r in $dnsRules) {
         if ($null -eq $r) { continue }
         $isBlk = ($r.Target -match '(?:^|[:_\-\s])(DROP|REJECT|BLOCK|TARPIT)(?:$|[:_\-\s])' -or $r.Target -match '^(LOGDROP|DROPLOG|LOGREJECT)$')
@@ -1443,6 +1457,20 @@ function Parse-RouterTelemetry {
                 }
             }
             $blockedPkts += $r.PacketsNum
+        }
+
+        $isRdr = ($r.Target -match '(?:^|[:_\-\s])(REDIRECT|DNAT|RDR|TPROXY)(?:$|[:_\-\s])')
+        if ($isRdr) {
+            if ($r.Target -match '^(?:JUMP|GOTO):(.+)$') {
+                $targetChainKey = ($r.Table + '|' + $matches[1])
+                if ($directRedirectChains.ContainsKey($targetChainKey)) {
+                    continue
+                }
+            }
+            $rBlob = ($r.Target + ' ' + $r.Details)
+            if ($rBlob -match $port53Pattern) {
+                $redirectPkts += $r.PacketsNum
+            }
         }
     }
 
@@ -1553,6 +1581,7 @@ function Parse-RouterTelemetry {
         WgDnsBound        = $wgListens
         WgActiveFlows     = $wgFlowCount
         BlockedDnsPackets = $blockedPkts
+        RedirectedDnsPackets = $redirectPkts
         AllDnsRules       = $dnsRules.ToArray()
         ConntrackFlows    = $conntrackFlows.ToArray()
         Listeners         = $listeners.ToArray()
@@ -2043,24 +2072,35 @@ function Parse-RouterTelemetry {
                             </Grid>
                         </Border>
 
-                        <UniformGrid Grid.Row="2" Columns="4">
-                            <StackPanel Orientation="Horizontal">
+                            <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,10,0">
                                 <TextBlock x:Name="TxtBottomStat1Label" Text="Insertions: " FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock x:Name="TxtInsertions" Text="--" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,10,0">
                                 <TextBlock x:Name="TxtBottomStat2Label" Text="Evictions: " FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock x:Name="TxtEvictions" Text="--" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentEmerald}"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,10,0" ToolTip="Port 53 queries intercepted and redirected to local router DNS (bypass attempts)">
+                                <TextBlock x:Name="TxtBottomStat5Label" Text="DNS Redirected: " FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBlock x:Name="TxtRedirectedPkts" Text="--" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="0,0,12,0" ToolTip="Blocked DoT (853), DoH (443), and rogue DNS packets">
                                 <TextBlock x:Name="TxtBottomStat3Label" Text="DoT/DoH Blocked: " FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock x:Name="TxtBlockedPkts" Text="--" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentCoral}"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Grid.Column="4" Orientation="Horizontal">
                                 <TextBlock x:Name="TxtBottomStat4Label" Text="Memory / Avg: " FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock x:Name="TxtPoolMem" Text="--" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextCode}"/>
                             </StackPanel>
-                        </UniformGrid>
+                        </Grid>
                     </Grid>
                 </Border>
             </Grid>
@@ -2340,6 +2380,7 @@ $controlNames = @(
     'TxtBottomStat2Label', 'TxtEvictions',
     'TxtBottomStat3Label', 'TxtBlockedPkts',
     'TxtBottomStat4Label', 'TxtPoolMem',
+    'TxtBottomStat5Label', 'TxtRedirectedPkts',
     'TxtUpstreamsPanelTitle', 'TxtUpstreamsPanelSub', 'GridUpstreams',
     'TxtListeners', 'TxtConfPanelTitle', 'TxtDnsmasqConf',
     'TxtWgPathSummary', 'TxtWgFlowCount', 'GridWgPeers', 'GridConntrack', 'TxtWgRulesTitle', 'GridWgRules',
@@ -3041,6 +3082,7 @@ function Apply-TelemetryToUI {
         $ctrl['TxtEvictions'].Foreground = $Window.Resources['AccentEmerald']
     }
     $ctrl['TxtBlockedPkts'].Text   = Format-IntComma $Data.BlockedDnsPackets
+    $ctrl['TxtRedirectedPkts'].Text = Format-IntComma $Data.RedirectedDnsPackets
     $ctrl['TxtPoolMem'].Text       = $Data.PoolMemory
 
     $ctrl['GridUpstreams'].ItemsSource = @($Data.Upstreams)
@@ -3088,6 +3130,7 @@ function Apply-TelemetryToUI {
     [void]$sb.AppendLine(('Total DNS Queries : {0}' -f (Format-IntComma $Data.TotalHits)))
     [void]$sb.AppendLine(('WireGuard DNS Pkts: {0} | Active Peers: {1}/{2} | WG Bound: {3}' -f $Data.WgDnsPackets, $activePeers, @($Data.WgPeers).Count, $boundLabel))
     [void]$sb.AppendLine(('Blocked DoT/DoH   : {0} packets' -f (Format-IntComma $Data.BlockedDnsPackets)))
+    [void]$sb.AppendLine(('DNS Redirected    : {0} packets' -f (Format-IntComma $Data.RedirectedDnsPackets)))
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('--- Upstream Resolvers ---')
     foreach ($u in @($Data.Upstreams)) {
