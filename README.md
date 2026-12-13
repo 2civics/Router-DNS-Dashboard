@@ -1,7 +1,7 @@
 # Router DNS Dashboard
 
 [![PowerShell Gallery](https://img.shields.io/powershellgallery/v/Router_DNSDashboard?label=PowerShell%20Gallery&color=0078D6&cacheSeconds=3600)](https://www.powershellgallery.com/packages/Router_DNSDashboard/)
-[![GitHub Release](https://img.shields.io/github/v/release/2civics/Router-DNS-Dashboard?label=GitHub%20Release&color=2EA44F&cacheSeconds=3600)](https://github.com/2civics/Router-DNS-Dashboard/releases/tag/v1.0.0)
+[![GitHub Release](https://img.shields.io/github/v/release/2civics/Router-DNS-Dashboard?label=GitHub%20Release&color=2EA44F&cacheSeconds=3600)](https://github.com/2civics/Router-DNS-Dashboard/releases/tag/v1.0.1)
 [![PowerShell 5.1 | 7.x](https://img.shields.io/badge/PowerShell-5.1%20%7C%207.x-5391FE)](https://www.powershellgallery.com/packages/Router_DNSDashboard/)
 [![Platform Windows](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6)](https://github.com/2civics/Router-DNS-Dashboard)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -12,7 +12,7 @@ No agents to install on your router, no browser tabs, and no hardcoded personal 
 
 ---
 
-<img width="1216" height="783" alt="Screenshot 2026-12-12 152107" src="https://github.com/user-attachments/assets/6ef766aa-5548-4577-bee3-3e573f06819d" />
+<img width="1216" height="783" alt="Screenshot 2026-12-13 033733" src="https://github.com/user-attachments/assets/e6b2bd8f-0edb-48ed-9aa7-62af46b03f97" />
 
 ---
 
@@ -206,6 +206,13 @@ $Shortcut.Save()
   Delete `%APPDATA%\RouterDnsDashboard\profiles.json` and relaunch the app to trigger the First-Time Setup dialog again.
 
   ## Release Notes
+
+### 1.0.1 - Bug fixes and audit improvements
+
+- Fix DoT/DoH blocked packet counter for OpenWrt fw3/fw4 jump/zone targets, nft/ipset DoH/DoT sets, and pf port lists
+- Add Source and Destination IP columns (and search filtering + numeric Pkts sorting) to DNS Firewall Audit
+- Fix AdGuard Home HTTP port detection, multi-instance dnsmasq SIGUSR1 log selection, and nftables parser edge cases
+- Cancel in-flight SSH poll cleanly when switching or saving router profiles; save profiles as UTF-8
 
 ### v1.0.0 — Initial Release
 * **Live DNS Cache Dashboard:** Radial Cache Hit Ratio gauge, local vs. forwarded query breakdown, insertions, evictions/expirations, memory stats, and DoT/DoH blocked packet counters.
