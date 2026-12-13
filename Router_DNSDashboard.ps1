@@ -1,6 +1,6 @@
 <#PSScriptInfo
 
-.VERSION 1.0.0
+.VERSION 1.0.1
 
 .GUID be258963-0c05-4b09-bd95-100092ef9ab7
 
@@ -8,7 +8,7 @@
 
 .COMPANYNAME waresoft
 
-.COPYRIGHT Licensed under the MIT License — Copyright (c) 2026 Danny Wareham (waresoft / 2civics)
+.COPYRIGHT Licensed under the MIT License -- Copyright (c) 2026 Danny Wareham (waresoft / 2civics)
 
 .TAGS Router DNS WireGuard OpenWrt GLiNet pfSense OPNsense UniFi Merlin dnsmasq Unbound AdGuardHome nftables iptables Firewall Dashboard WPF SSH Networking Windows
 
@@ -17,6 +17,12 @@
 .PROJECTURI https://github.com/2civics/Router-DNS-Dashboard
 
 .RELEASENOTES
+1.0.1 - Bug fixes and audit improvements
+- Fix DoT/DoH blocked packet counter for OpenWrt fw3/fw4 jump/zone targets, nft/ipset DoH/DoT sets, and pf port lists
+- Add Source and Destination IP columns (and search filtering + numeric Pkts sorting) to DNS Firewall Audit
+- Fix AdGuard Home HTTP port detection, multi-instance dnsmasq SIGUSR1 log selection, and nftables parser edge cases
+- Cancel in-flight SSH poll cleanly when switching or saving router profiles; save profiles as UTF-8
+
 1.0.0 - Initial release
 - Live DNS cache hit ratio gauge, local vs. upstream breakdown, and resolver table
 - Auto-detects GL.iNet, OpenWrt (fw3/fw4), Asuswrt-Merlin, DD-WRT, FreshTomato, UniFi OS, EdgeOS, pfSense, and OPNsense
@@ -29,7 +35,7 @@
 
 <#
 .SYNOPSIS
-    Universal Router DNS Cache & WireGuard Dashboard Dashboard (WPF)
+    Universal Router DNS Cache & WireGuard Dashboard (WPF)
 .DESCRIPTION
     A Windows desktop app that connects to your router over SSH to show how well DNS caching is working, where lookups are sent, WireGuard VPN activity, and DNS firewall rules. Auto-detects GL.iNet, OpenWrt, Merlin, UniFi, and pfSense/OPNsense, saves multiple router profiles, and adapts to Dark or Light mode.
 
@@ -175,7 +181,7 @@ function Save-RouterProfiles {
             Profiles      = @($Store.Profiles.ToArray())
         }
         $json = $payload | ConvertTo-Json -Depth 5
-        Set-Content -LiteralPath $script:ProfileFile -Value $json -Encoding ASCII
+        Set-Content -LiteralPath $script:ProfileFile -Value $json -Encoding UTF8
     } catch {}
 }
 
@@ -272,7 +278,7 @@ $ThemePalettes = @{
 }
 
 # ==============================================================================
-# UNIVERSAL POSIX REMOTE Dashboard SCRIPT (BusyBox ash / dash / bash / FreeBSD sh)
+# UNIVERSAL POSIX REMOTE PROBE SCRIPT (BusyBox ash / dash / bash / FreeBSD sh)
 # ==============================================================================
 $RemoteShellScript = @'
 echo "===PLATFORM==="
@@ -337,18 +343,18 @@ if [ -n "$DM_PIDS" ]; then
     sleep 1
     DM_LOG=""
     if command -v logread >/dev/null 2>&1; then
-        DM_LOG=$(logread 2>/dev/null | grep "dnsmasq" | tail -n 160)
+        DM_LOG=$(logread 2>/dev/null | grep "dnsmasq" | tail -n 250)
     fi
     if [ -z "$DM_LOG" ] && command -v journalctl >/dev/null 2>&1; then
-        DM_LOG=$(journalctl -t dnsmasq -n 160 --no-pager 2>/dev/null)
+        DM_LOG=$(journalctl -t dnsmasq -n 250 --no-pager 2>/dev/null)
         if [ -z "$DM_LOG" ]; then
-            DM_LOG=$(journalctl -u dnsmasq -n 160 --no-pager 2>/dev/null)
+            DM_LOG=$(journalctl -u dnsmasq -n 250 --no-pager 2>/dev/null)
         fi
     fi
     if [ -z "$DM_LOG" ]; then
         for lf in /tmp/syslog.log /var/log/syslog /var/log/messages /tmp/var/log/messages /var/log/dnsmasq.log; do
             if [ -r "$lf" ]; then
-                FOUND_LOG=$(grep "dnsmasq" "$lf" 2>/dev/null | tail -n 160)
+                FOUND_LOG=$(grep "dnsmasq" "$lf" 2>/dev/null | tail -n 250)
                 if [ -n "$FOUND_LOG" ]; then
                     DM_LOG="$FOUND_LOG"
                     break
@@ -396,22 +402,29 @@ fi
 
 echo "===AGH_CONF==="
 AGH_CFG=""
-for acf in /etc/AdGuardHome/config.yaml /etc/adguardhome.yaml /opt/AdGuardHome/AdGuardHome.yaml /usr/local/etc/AdGuardHome.yaml /var/db/adguardhome/AdGuardHome.yaml; do
+for acf in /etc/AdGuardHome/config.yaml /etc/adguardhome.yaml /etc/AdGuardHome.yaml /opt/AdGuardHome/AdGuardHome.yaml /opt/AdGuardHome/config.yaml /usr/local/etc/AdGuardHome.yaml /var/db/adguardhome/AdGuardHome.yaml; do
     if [ -r "$acf" ]; then
         AGH_CFG="$acf"
         break
     fi
 done
 if [ -n "$AGH_CFG" ]; then
-    grep -E "^(  (bind_host|bind_port|address|port|cache_size|cache_ttl_min|cache_ttl_max):|    - (https?://|tls://|quic://|sdns://|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|\[))" "$AGH_CFG" 2>/dev/null | head -n 50
+    grep -E "^(bind_host:|bind_port:|  (bind_host|bind_port|address|port|cache_size|cache_ttl_min|cache_ttl_max):|    - [\"']?(https?://|tls://|quic://|sdns://|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|\[))" "$AGH_CFG" 2>/dev/null | head -n 50
 fi
 
 echo "===AGH_STATS==="
 if [ -n "$AGH_PIDS" ] && [ -n "$AGH_CFG" ]; then
-    AGH_HTTP_PORT=$(grep -E "^  (bind_port|port):" "$AGH_CFG" 2>/dev/null | head -n 1 | sed 's/[^0-9]//g')
-    if [ -z "$AGH_HTTP_PORT" ]; then
-        AGH_HTTP_PORT=$(grep -E "^  address:" "$AGH_CFG" 2>/dev/null | head -n 1 | sed 's/.*://; s/[^0-9]//g')
-    fi
+    AGH_HTTP_PORT=$(awk '
+        /^bind_port:/ { gsub(/[^0-9]/, "", $2); if ($2 != "") { print $2; exit } }
+        /^http:/ { in_http=1; next }
+        in_http && /^[^ ]/ { in_http=0 }
+        in_http && /^[[:space:]]+(address|port|bind_port):/ {
+            val=$2
+            sub(/.*:/, "", val)
+            gsub(/[^0-9]/, "", val)
+            if (val != "") { print val; exit }
+        }
+    ' "$AGH_CFG" 2>/dev/null)
     [ -z "$AGH_HTTP_PORT" ] && AGH_HTTP_PORT=3000
     if command -v curl >/dev/null 2>&1; then
         curl -s -m 2 "http://127.0.0.1:${AGH_HTTP_PORT}/control/stats" 2>/dev/null
@@ -435,13 +448,24 @@ if command -v wg >/dev/null 2>&1; then
 fi
 
 NFT_OUT=""
+HAS_NFT=0
 if command -v nft >/dev/null 2>&1; then
     NFT_OUT=$(nft -a list ruleset 2>/dev/null)
+    if printf '%s\n' "$NFT_OUT" | grep -q "table "; then
+        HAS_NFT=1
+        echo "===FW_NFT==="
+        printf '%s\n' "$NFT_OUT"
+    fi
 fi
-if printf '%s\n' "$NFT_OUT" | grep -q "table "; then
-    echo "===FW_NFT==="
-    printf '%s\n' "$NFT_OUT"
-else
+COLLECT_IPT=0
+if [ "$HAS_NFT" -eq 0 ]; then
+    COLLECT_IPT=1
+elif command -v iptables >/dev/null 2>&1; then
+    if iptables -V 2>/dev/null | grep -qv "nf_tables"; then
+        COLLECT_IPT=1
+    fi
+fi
+if [ "$COLLECT_IPT" -eq 1 ]; then
     if command -v iptables >/dev/null 2>&1; then
         echo "===FW_IPT_NAT==="
         iptables -t nat -L -n -v --line-numbers 2>/dev/null
@@ -449,6 +473,8 @@ else
         iptables -L -n -v --line-numbers 2>/dev/null
     fi
     if command -v ip6tables >/dev/null 2>&1; then
+        echo "===FW_IP6T_NAT==="
+        ip6tables -t nat -L -n -v --line-numbers 2>/dev/null
         echo "===FW_IP6T_FILTER==="
         ip6tables -L -n -v --line-numbers 2>/dev/null
     fi
@@ -495,6 +521,18 @@ function Format-ByteCount {
     if ($Bytes -ge 1048576)    { return ('{0:N1}M' -f ($Bytes / 1048576.0)) }
     if ($Bytes -ge 1024)       { return ('{0:N1}K' -f ($Bytes / 1024.0)) }
     return ([string]$Bytes)
+}
+
+function Convert-ToInt64 {
+    param($Value)
+    if ($null -eq $Value) { return [int64]0 }
+    if ($Value -is [int64]) { return $Value }
+    if ($Value -is [int32]) { return [int64]$Value }
+    $d = 0.0
+    if ([double]::TryParse([string]$Value, [System.Globalization.NumberStyles]::Any, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d)) {
+        return [int64][Math]::Round($d)
+    }
+    return [int64]0
 }
 
 function Convert-IptCount {
@@ -675,9 +713,9 @@ function Parse-NftablesSection {
 
         if ($depth -eq 1 -and $line -match '^chain\s+(\S+)\s*\{') {
             $curChain = $matches[1]
-            $inChain  = $true
             $ruleNum  = 0
             $depth += ($openBr - $closeBr)
+            $inChain  = ($depth -eq 2)
             continue
         }
 
@@ -705,28 +743,31 @@ function Parse-NftablesSection {
             if ($line -match '\biifname\s+"([^"]+)"') { $inIf = $matches[1] }
             elseif ($line -match '\biifname\s+(\{[^}]+\}|\S+)') { $inIf = $matches[1] }
             elseif ($line -match '\biif\s+"([^"]+)"') { $inIf = $matches[1] }
+            elseif ($line -match '\biif\s+(\{[^}]+\}|\S+)') { $inIf = $matches[1] }
 
             $outIf = '*'
             if ($line -match '\boifname\s+"([^"]+)"') { $outIf = $matches[1] }
             elseif ($line -match '\boifname\s+(\{[^}]+\}|\S+)') { $outIf = $matches[1] }
             elseif ($line -match '\boif\s+"([^"]+)"') { $outIf = $matches[1] }
+            elseif ($line -match '\boif\s+(\{[^}]+\}|\S+)') { $outIf = $matches[1] }
 
             $proto = 'all'
             if ($line -match '\bmeta\s+l4proto\s+(\{[^}]+\}|\S+)') { $proto = $matches[1] }
             elseif ($line -match '\b(udp|tcp)\s+(?:dport|sport)\b') { $proto = $matches[1] }
             elseif ($line -match '\b(icmpv6|icmp)\b') { $proto = $matches[1] }
 
+            $targetLine = [System.Text.RegularExpressions.Regex]::Replace($noComment, '\bprefix\s+"[^"]*"', '')
             $target = 'RULE'
-            if ($line -match '\b(jump|goto)\s+(\S+)') {
+            if ($targetLine -match '\b(jump|goto)\s+(\S+)') {
                 $target = ($matches[1].ToUpperInvariant() + ':' + $matches[2])
-            } elseif ($line -match '\b(redirect|dnat|snat|masquerade|accept|drop|reject|return)\b') {
+            } elseif ($targetLine -match '\b(redirect|dnat|snat|masquerade|tproxy|accept|drop|reject|return)\b') {
                 $target = $matches[1].ToUpperInvariant()
             }
 
             $srcIp = '*'
-            if ($line -match '\bip6?\s+saddr\s+(\{[^}]+\}|\S+)') { $srcIp = $matches[1] }
+            if ($line -match '\bip6?\s+saddr\s+(!=\s*)?(\{[^}]+\}|\S+)') { $srcIp = ($matches[1] + $matches[2]).Trim() }
             $dstIp = '*'
-            if ($line -match '\bip6?\s+daddr\s+(\{[^}]+\}|\S+)') { $dstIp = $matches[1] }
+            if ($line -match '\bip6?\s+daddr\s+(!=\s*)?(\{[^}]+\}|\S+)') { $dstIp = ($matches[1] + $matches[2]).Trim() }
 
             $cleanDetails = [System.Text.RegularExpressions.Regex]::Replace($line, '\bcounter\s+packets\s+\d+\s+bytes\s+\d+\s*', '')
             $cleanDetails = [System.Text.RegularExpressions.Regex]::Replace($cleanDetails, '\s*#\s*handle\s+\d+\s*$', '').Trim()
@@ -798,7 +839,7 @@ function Parse-PfSection {
     foreach ($item in $pending) {
         $txt = $item.RuleText
         $target = 'RULE'
-        if ($txt -match '^(block\s+(?:drop|return)|pass|match|no\s+rdr|no\s+nat|rdr|nat|binat|scrub|anchor)\b') {
+        if ($txt -match '^(block\s+(?:drop|return)|block|pass|match|no\s+rdr|no\s+nat|rdr|nat|binat|scrub|anchor)\b') {
             $target = $matches[1].ToUpperInvariant()
         }
 
@@ -817,9 +858,9 @@ function Parse-PfSection {
 
         $srcIp = '*'
         $dstIp = '*'
-        if ($txt -match '\bfrom\s+(\S+)\s+to\s+(\S+)') {
-            $srcIp = $matches[1]
-            $dstIp = $matches[2]
+        if ($txt -match '\bfrom\s+(!?\s*\{[^}]+\}|\S+)\s+to\s+(!?\s*\{[^}]+\}|\S+)') {
+            $srcIp = $matches[1].Trim()
+            $dstIp = $matches[2].Trim()
         }
 
         $chain = 'pf rules'
@@ -849,6 +890,68 @@ function Parse-PfSection {
     return ,$rules
 }
 
+function Parse-DnsmasqStatBlock {
+    param(
+        [string[]]$Lines,
+        [int]$StartIndex,
+        [int]$EndIndex
+    )
+    $cacheSize  = [int64]0
+    $evictions  = [int64]0
+    $insertions = [int64]0
+    $forwarded  = [int64]0
+    $cachedHits = [int64]0
+    $poolMem    = '0 / 0'
+    $upstreams  = New-Object System.Collections.Generic.List[object]
+
+    for ($i = $StartIndex; $i -le $EndIndex; $i++) {
+        $line = $Lines[$i]
+        if ($line -match 'cache size\s+(\d+),\s+(\d+)/(\d+)') {
+            $cacheSize  = [int64]$matches[1]
+            $evictions  = [int64]$matches[2]
+            $insertions = [int64]$matches[3]
+        }
+        elseif ($line -match 'queries forwarded\s+(\d+),\s+queries answered locally\s+(\d+)') {
+            $forwarded  = [int64]$matches[1]
+            $cachedHits = [int64]$matches[2]
+        }
+        elseif ($line -match 'pool memory in use\s+(\d+),\s+max\s+(\d+)') {
+            $poolMem = ('{0} / {1} bytes' -f $matches[1], $matches[2])
+        }
+        elseif ($line -match 'server\s+(\S+?):\s+queries sent\s+(\d+),\s+retried\s+(\d+),\s+failed\s+(\d+)') {
+            $upstreams.Add([PSCustomObject]@{
+                Server  = $matches[1]
+                Sent    = [int64]$matches[2]
+                Retried = [int64]$matches[3]
+                Failed  = [int64]$matches[4]
+                Share   = '0.0%'
+                Role    = (Get-UpstreamRole -ServerAddr $matches[1])
+            })
+        }
+        elseif ($line -match 'server\s+(\S+?):\s+queries sent\s+(\d+),\s+retried or failed\s+(\d+)') {
+            $upstreams.Add([PSCustomObject]@{
+                Server  = $matches[1]
+                Sent    = [int64]$matches[2]
+                Retried = [int64]$matches[3]
+                Failed  = [int64]0
+                Share   = '0.0%'
+                Role    = (Get-UpstreamRole -ServerAddr $matches[1])
+            })
+        }
+    }
+
+    return [PSCustomObject]@{
+        CacheSize  = $cacheSize
+        Evictions  = $evictions
+        Insertions = $insertions
+        Forwarded  = $forwarded
+        CachedHits = $cachedHits
+        TotalHits  = ($cachedHits + $forwarded)
+        PoolMem    = $poolMem
+        Upstreams  = $upstreams
+    }
+}
+
 function Parse-RouterTelemetry {
     param([string]$RawOutput)
 
@@ -858,7 +961,7 @@ function Parse-RouterTelemetry {
         'UNBOUND_STATS', 'UNBOUND_FORWARDS', 'UNBOUND_CONF',
         'AGH_CONF', 'AGH_STATS',
         'NET_ADDR', 'IFCONFIG', 'WG_SHOW',
-        'FW_NFT', 'FW_IPT_NAT', 'FW_IPT_FILTER', 'FW_IP6T_FILTER',
+        'FW_NFT', 'FW_IPT_NAT', 'FW_IPT_FILTER', 'FW_IP6T_NAT', 'FW_IP6T_FILTER',
         'FW_PF_FILTER', 'FW_PF_NAT', 'PF_STATES', 'CONNTRACK_DNS'
     )
     $sections = @{}
@@ -925,7 +1028,7 @@ function Parse-RouterTelemetry {
         if ($nowSec -gt $bootSec) {
             $uptimeStr = Format-DurationSeconds -Seconds ($nowSec - $bootSec)
         }
-    } elseif (-not [string]::IsNullOrWhiteSpace($sys['UPTIME_CMD']) -and $sys['UPTIME_CMD'] -match '\bup\s+(.+?),\s+\d+\s+user') {
+    } elseif (-not [string]::IsNullOrWhiteSpace($sys['UPTIME_CMD']) -and $sys['UPTIME_CMD'] -match '\bup\s+(.+?),\s+(?:\d+\s+user|load average)') {
         $uptimeStr = $matches[1].Trim()
     }
 
@@ -960,13 +1063,12 @@ function Parse-RouterTelemetry {
     $ubStatsRaw = ($sections['UNBOUND_STATS'].ToArray() -join "`n")
     $hasUbStats = ($ubStatsRaw -match 'total\.num\.queries=')
 
-    # Parse dnsmasq block (latest SIGUSR1 dump)
+    # Parse dnsmasq block (latest SIGUSR1 dump; prefer active DNS instance if a DHCP-only instance dumped right after)
     $dmLines = $sections['DNSMASQ_STATS'].ToArray()
-    $lastStartIdx = -1
-    for ($i = $dmLines.Count - 1; $i -ge 0; $i--) {
+    $dmStartIndices = New-Object System.Collections.Generic.List[int]
+    for ($i = 0; $i -lt $dmLines.Count; $i++) {
         if ($dmLines[$i] -match 'cache size\s+\d+') {
-            $lastStartIdx = $i
-            break
+            $dmStartIndices.Add($i)
         }
     }
 
@@ -975,47 +1077,35 @@ function Parse-RouterTelemetry {
     $dmInsertions = [int64]0
     $dmForwarded  = [int64]0
     $dmCachedHits = [int64]0
+    $dmTotalHits  = [int64]0
     $dmPoolMem    = '0 / 0'
     $dmUpstreams  = New-Object System.Collections.Generic.List[object]
 
-    if ($lastStartIdx -ge 0) {
-        for ($i = $lastStartIdx; $i -lt $dmLines.Count; $i++) {
-            $line = $dmLines[$i]
-            if ($line -match 'cache size\s+(\d+),\s+(\d+)/(\d+)') {
-                $dmCacheSize  = [int64]$matches[1]
-                $dmEvictions  = [int64]$matches[2]
-                $dmInsertions = [int64]$matches[3]
-            }
-            elseif ($line -match 'queries forwarded\s+(\d+),\s+queries answered locally\s+(\d+)') {
-                $dmForwarded  = [int64]$matches[1]
-                $dmCachedHits = [int64]$matches[2]
-            }
-            elseif ($line -match 'pool memory in use\s+(\d+),\s+max\s+(\d+)') {
-                $dmPoolMem = ('{0} / {1} bytes' -f $matches[1], $matches[2])
-            }
-            elseif ($line -match 'server\s+(\S+?):\s+queries sent\s+(\d+),\s+retried\s+(\d+),\s+failed\s+(\d+)') {
-                $dmUpstreams.Add([PSCustomObject]@{
-                    Server  = $matches[1]
-                    Sent    = [int64]$matches[2]
-                    Retried = [int64]$matches[3]
-                    Failed  = [int64]$matches[4]
-                    Share   = '0.0%'
-                    Role    = (Get-UpstreamRole -ServerAddr $matches[1])
-                })
-            }
-            elseif ($line -match 'server\s+(\S+?):\s+queries sent\s+(\d+),\s+retried or failed\s+(\d+)') {
-                $dmUpstreams.Add([PSCustomObject]@{
-                    Server  = $matches[1]
-                    Sent    = [int64]$matches[2]
-                    Retried = [int64]$matches[3]
-                    Failed  = [int64]0
-                    Share   = '0.0%'
-                    Role    = (Get-UpstreamRole -ServerAddr $matches[1])
-                })
+    if ($dmStartIndices.Count -gt 0) {
+        $lastIdxPos = $dmStartIndices.Count - 1
+        $chosen = Parse-DnsmasqStatBlock -Lines $dmLines -StartIndex $dmStartIndices[$lastIdxPos] -EndIndex ($dmLines.Count - 1)
+        if ($chosen.TotalHits -eq 0 -and $chosen.Upstreams.Count -eq 0 -and $dmStartIndices.Count -gt 1) {
+            $lastStartLine = $dmStartIndices[$lastIdxPos]
+            for ($k = $lastIdxPos - 1; $k -ge 0; $k--) {
+                $candStart = $dmStartIndices[$k]
+                if (($lastStartLine - $candStart) -gt 45) { break }
+                $candEnd = $dmStartIndices[$k + 1] - 1
+                $cand = Parse-DnsmasqStatBlock -Lines $dmLines -StartIndex $candStart -EndIndex $candEnd
+                if ($cand.TotalHits -gt 0 -or $cand.Upstreams.Count -gt 0) {
+                    $chosen = $cand
+                    break
+                }
             }
         }
+        $dmCacheSize  = $chosen.CacheSize
+        $dmEvictions  = $chosen.Evictions
+        $dmInsertions = $chosen.Insertions
+        $dmForwarded  = $chosen.Forwarded
+        $dmCachedHits = $chosen.CachedHits
+        $dmTotalHits  = $chosen.TotalHits
+        $dmPoolMem    = $chosen.PoolMem
+        $dmUpstreams  = $chosen.Upstreams
     }
-    $dmTotalHits = $dmCachedHits + $dmForwarded
 
     $dnsEngine     = 'dnsmasq'
     $engineNotice  = ''
@@ -1043,7 +1133,7 @@ function Parse-RouterTelemetry {
                 $t = $ac.Trim()
                 $confLines.Add($t)
                 if ($t -match '^-\s+(.+)$') {
-                    $srv = $matches[1].Trim()
+                    $srv = $matches[1].Trim().Trim("'`"")
                     $upstreams.Add([PSCustomObject]@{
                         Server  = $srv
                         Sent    = [int64]0
@@ -1063,11 +1153,14 @@ function Parse-RouterTelemetry {
         }
 
         if ($null -ne $aghParsed -and $null -ne $aghParsed.num_dns_queries) {
-            $qTotal   = [int64]$aghParsed.num_dns_queries
-            $qBlocked = [int64]$aghParsed.num_blocked_filtering + [int64]$aghParsed.num_replaced_safebrowsing + [int64]$aghParsed.num_replaced_parental + [int64]$aghParsed.num_replaced_safesearch
+            $qTotal   = Convert-ToInt64 $aghParsed.num_dns_queries
+            $qBlocked = (Convert-ToInt64 $aghParsed.num_blocked_filtering) +
+                        (Convert-ToInt64 $aghParsed.num_replaced_safebrowsing) +
+                        (Convert-ToInt64 $aghParsed.num_replaced_parental) +
+                        (Convert-ToInt64 $aghParsed.num_replaced_safesearch)
             $hasCacheHitProp = ($null -ne $aghParsed.PSObject.Properties['num_cache_hits'])
             if ($hasCacheHitProp) {
-                $cachedHits = [int64]$aghParsed.num_cache_hits
+                $cachedHits = Convert-ToInt64 $aghParsed.num_cache_hits
                 $totalHits  = $qTotal
                 $forwarded  = [Math]::Max([int64]0, ($totalHits - $cachedHits))
             } else {
@@ -1104,13 +1197,13 @@ function Parse-RouterTelemetry {
         }
 
         if ($hasUbStats) {
-            $ubHits   = if ($ubMap.ContainsKey('total.num.cachehits')) { [int64]$ubMap['total.num.cachehits'] } else { [int64]0 }
-            $ubMiss   = if ($ubMap.ContainsKey('total.num.cachemiss')) { [int64]$ubMap['total.num.cachemiss'] } else { [int64]0 }
-            $ubMsg    = if ($ubMap.ContainsKey('msg.cache.count'))     { [int64]$ubMap['msg.cache.count'] }     else { [int64]0 }
-            $ubRr     = if ($ubMap.ContainsKey('rrset.cache.count'))   { [int64]$ubMap['rrset.cache.count'] }   else { [int64]0 }
-            $ubExp    = if ($ubMap.ContainsKey('total.num.expired'))   { [int64]$ubMap['total.num.expired'] }   else { [int64]0 }
-            $ubMemMsg = if ($ubMap.ContainsKey('mem.cache.message'))   { [int64]$ubMap['mem.cache.message'] }   else { [int64]0 }
-            $ubMemRr  = if ($ubMap.ContainsKey('mem.cache.rrset'))     { [int64]$ubMap['mem.cache.rrset'] }     else { [int64]0 }
+            $ubHits   = if ($ubMap.ContainsKey('total.num.cachehits')) { Convert-ToInt64 $ubMap['total.num.cachehits'] } else { [int64]0 }
+            $ubMiss   = if ($ubMap.ContainsKey('total.num.cachemiss')) { Convert-ToInt64 $ubMap['total.num.cachemiss'] } else { [int64]0 }
+            $ubMsg    = if ($ubMap.ContainsKey('msg.cache.count'))     { Convert-ToInt64 $ubMap['msg.cache.count'] }     else { [int64]0 }
+            $ubRr     = if ($ubMap.ContainsKey('rrset.cache.count'))   { Convert-ToInt64 $ubMap['rrset.cache.count'] }   else { [int64]0 }
+            $ubExp    = if ($ubMap.ContainsKey('total.num.expired'))   { Convert-ToInt64 $ubMap['total.num.expired'] }   else { [int64]0 }
+            $ubMemMsg = if ($ubMap.ContainsKey('mem.cache.message'))   { Convert-ToInt64 $ubMap['mem.cache.message'] }   else { [int64]0 }
+            $ubMemRr  = if ($ubMap.ContainsKey('mem.cache.rrset'))     { Convert-ToInt64 $ubMap['mem.cache.rrset'] }     else { [int64]0 }
 
             $cachedHits = $ubHits
             $forwarded  = $ubMiss
@@ -1189,7 +1282,8 @@ function Parse-RouterTelemetry {
                 })
                 $octets = $ipAddr -split '\.'
                 if ($octets.Count -eq 4) {
-                    $wgPrefixes.Add(($octets[0] + '.' + $octets[1] + '.' + $octets[2] + '.'))
+                    $pfx = ($octets[0] + '.' + $octets[1] + '.' + $octets[2] + '.')
+                    if (-not $wgPrefixes.Contains($pfx)) { $wgPrefixes.Add($pfx) }
                 }
             }
         }
@@ -1212,7 +1306,8 @@ function Parse-RouterTelemetry {
                 })
                 $octets = $ipAddr -split '\.'
                 if ($octets.Count -eq 4) {
-                    $wgPrefixes.Add(($octets[0] + '.' + $octets[1] + '.' + $octets[2] + '.'))
+                    $pfx = ($octets[0] + '.' + $octets[1] + '.' + $octets[2] + '.')
+                    if (-not $wgPrefixes.Contains($pfx)) { $wgPrefixes.Add($pfx) }
                 }
             }
         }
@@ -1246,7 +1341,14 @@ function Parse-RouterTelemetry {
                 $curPeer.Endpoint = $matches[1].Trim()
             }
             elseif ($line -match '^\s*allowed ips:\s*(.+)$') {
-                $curPeer.AllowedIPs = $matches[1].Trim()
+                $allowedStr = $matches[1].Trim()
+                $curPeer.AllowedIPs = $allowedStr
+                foreach ($aTok in ($allowedStr -split ',\s*')) {
+                    if ($aTok -match '^(\d+\.\d+\.\d+)\.\d+/(\d+)$' -and $matches[2] -ne '0') {
+                        $pfx = $matches[1] + '.'
+                        if (-not $wgPrefixes.Contains($pfx)) { $wgPrefixes.Add($pfx) }
+                    }
+                }
             }
             elseif ($line -match '^\s*latest handshake:\s*(.+)$') {
                 $hs = $matches[1].Trim()
@@ -1266,53 +1368,81 @@ function Parse-RouterTelemetry {
     }
     if ($null -ne $curPeer) { $wgPeers.Add($curPeer) }
 
-    # --- 4. Firewall & NAT DNS Rules (nftables OR iptables OR pf) ---
-    $fwEngine = 'None'
-    $allRules = New-Object System.Collections.Generic.List[object]
+    # --- 4. Firewall & NAT DNS Rules (nftables / iptables / pf) ---
+    $fwEngines = New-Object System.Collections.Generic.List[string]
+    $allRules  = New-Object System.Collections.Generic.List[object]
 
     if ($sections['FW_PF_FILTER'].Count -gt 0 -or $sections['FW_PF_NAT'].Count -gt 0) {
-        $fwEngine = 'pf (BSD)'
+        $fwEngines.Add('pf (BSD)')
         $pfNat    = Parse-PfSection -Lines ($sections['FW_PF_NAT'].ToArray())    -TableName 'PF NAT'
         $pfFilter = Parse-PfSection -Lines ($sections['FW_PF_FILTER'].ToArray()) -TableName 'PF Filter'
         foreach ($r in $pfNat)    { if ($null -ne $r) { $allRules.Add($r) } }
         foreach ($r in $pfFilter) { if ($null -ne $r) { $allRules.Add($r) } }
-    } elseif ($sections['FW_NFT'].Count -gt 0) {
-        $fwEngine = 'nftables'
+    }
+    if ($sections['FW_NFT'].Count -gt 0) {
+        $fwEngines.Add('nftables')
         $nftRules = Parse-NftablesSection -Lines ($sections['FW_NFT'].ToArray())
         foreach ($r in $nftRules) { if ($null -ne $r) { $allRules.Add($r) } }
-    } elseif ($sections['FW_IPT_NAT'].Count -gt 0 -or $sections['FW_IPT_FILTER'].Count -gt 0 -or $sections['FW_IP6T_FILTER'].Count -gt 0) {
-        $fwEngine    = 'iptables'
+    }
+    if ($sections['FW_IPT_NAT'].Count -gt 0 -or $sections['FW_IPT_FILTER'].Count -gt 0 -or $sections['FW_IP6T_NAT'].Count -gt 0 -or $sections['FW_IP6T_FILTER'].Count -gt 0) {
+        $fwEngines.Add('iptables')
         $natRules    = Parse-IptablesSection -Lines ($sections['FW_IPT_NAT'].ToArray())     -TableName 'IPv4 NAT'    -DefaultHasOpt $true
         $filterRules = Parse-IptablesSection -Lines ($sections['FW_IPT_FILTER'].ToArray())  -TableName 'IPv4 Filter' -DefaultHasOpt $true
+        $v6NatRules  = Parse-IptablesSection -Lines ($sections['FW_IP6T_NAT'].ToArray())    -TableName 'IPv6 NAT'    -DefaultHasOpt $false
         $v6Rules     = Parse-IptablesSection -Lines ($sections['FW_IP6T_FILTER'].ToArray()) -TableName 'IPv6 Filter' -DefaultHasOpt $false
         foreach ($r in $natRules)    { if ($null -ne $r) { $allRules.Add($r) } }
         foreach ($r in $filterRules) { if ($null -ne $r) { $allRules.Add($r) } }
+        foreach ($r in $v6NatRules)  { if ($null -ne $r) { $allRules.Add($r) } }
         foreach ($r in $v6Rules)     { if ($null -ne $r) { $allRules.Add($r) } }
     }
+    $fwEngine = if ($fwEngines.Count -gt 0) { ($fwEngines -join ' + ') } else { 'None' }
 
     $dnsRules    = New-Object System.Collections.Generic.List[object]
     $wgDnsRules  = New-Object System.Collections.Generic.List[object]
     $wgDnsPkts   = [int64]0
     $blockedPkts = [int64]0
 
+    $dnsPattern = '(?i)(dpt:(?:53|853|443)\b|dports\s+[0-9,]*?(?:53|853|443)\b|\bdport\s+(?:\{[^}]*\b)?(?:domain|53|853|443|https)\b|\bport\s*=\s*(?:domain|53|853|443|https)\b|\bport\s+(?:domain|53|853|443|https)\b|\bport\s*(?:=\s*)?\{[^}]*\b(?:domain|53|853|443|https)\b|(?:redirect|dnat(?:\s+ip6?)?)\s+to\s+[^;\s]*:53\b|(?:^|[\s:.,;_/\-@"''!=])(?:dns(?:masq|crypt|filter|proxy|[46])?|doh[46]?|dot|adguard\w*|unbound|5453|5353|3053)(?:$|[\s:.,;_/\-"'']))'
+
     foreach ($r in $allRules) {
         if ($null -eq $r) { continue }
         $blob = ($r.Table + ' ' + $r.Chain + ' ' + $r.Target + ' ' + $r.InIf + ' ' + $r.OutIf + ' ' + $r.Source + ' ' + $r.Dest + ' ' + $r.Details)
 
-        $isDns = ($blob -match '(dpt:(?:53|853|443)\b|dports\s+[0-9,]*?(?:53|853|443)\b|\bdport\s+(?:\{[^}]*\b)?(?:53|853|443)\b|\bport\s*=\s*(?:domain|53|853|443|https)\b|\bport\s+(?:domain|53|853|443|https)\b|redirect\s+to\s*:53\b|\b(?:dns|doh|dot|adguard|unbound|5453|5353|3053)\b)')
+        $isDns = ($blob -match $dnsPattern)
         $isWg  = ($blob -match '(?i)\b(?:tun_?wg\w*|wg[a-z0-9_]*|wireguard)\b')
 
         if ($isDns) {
             $dnsRules.Add($r)
-            if ($r.Target -match '^(DROP|REJECT|BLOCK)' -and $blob -match '(853|443|https|doh|dot|dns|domain|53)') {
-                $blockedPkts += $r.PacketsNum
-            }
         }
-        if ($isWg -and ($isDns -or $r.Target -match '^(REDIRECT|DNAT|ACCEPT|REJECT|DROP|PASS|RDR|BLOCK|JUMP:)')) {
+        if ($isWg -and ($isDns -or $r.Target -match '^(REDIRECT|DNAT|ACCEPT|REJECT|DROP|PASS|RDR|BLOCK|JUMP:|GOTO:)')) {
             $wgDnsRules.Add($r)
             if ($isDns) {
                 $wgDnsPkts += $r.PacketsNum
             }
+        }
+    }
+
+    $directBlockedChains = @{}
+    foreach ($r in $dnsRules) {
+        if ($null -eq $r) { continue }
+        $isJump = ($r.Target -match '^(?:JUMP|GOTO):')
+        $isBlk  = ($r.Target -match '(?:^|[:_\-\s])(DROP|REJECT|BLOCK|TARPIT)(?:$|[:_\-\s])' -or $r.Target -match '^(LOGDROP|DROPLOG|LOGREJECT)$')
+        if (-not $isJump -and $isBlk) {
+            $directBlockedChains[($r.Table + '|' + $r.Chain)] = $true
+        }
+    }
+
+    foreach ($r in $dnsRules) {
+        if ($null -eq $r) { continue }
+        $isBlk = ($r.Target -match '(?:^|[:_\-\s])(DROP|REJECT|BLOCK|TARPIT)(?:$|[:_\-\s])' -or $r.Target -match '^(LOGDROP|DROPLOG|LOGREJECT)$')
+        if ($isBlk) {
+            if ($r.Target -match '^(?:JUMP|GOTO):(.+)$') {
+                $targetChainKey = ($r.Table + '|' + $matches[1])
+                if ($directBlockedChains.ContainsKey($targetChainKey)) {
+                    continue
+                }
+            }
+            $blockedPkts += $r.PacketsNum
         }
     }
 
@@ -1773,7 +1903,7 @@ function Parse-RouterTelemetry {
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock x:Name="MainHeaderTitle" Text="ROUTER DNS &amp; WIREGUARD Dashboard" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock x:Name="MainHeaderTitle" Text="ROUTER DNS &amp; WIREGUARD DASHBOARD" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                         <Border x:Name="ConnBadge" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse x:Name="ConnDot" Width="7" Height="7" Fill="{DynamicResource AccentAmber}" Margin="0,0,6,0" VerticalAlignment="Center"/>
@@ -2069,7 +2199,7 @@ function Parse-RouterTelemetry {
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Table" Binding="{Binding Table}" Width="95"/>
                                     <DataGridTextColumn Header="Chain" Binding="{Binding Chain}" Width="150"/>
-                                    <DataGridTextColumn Header="Pkts" Binding="{Binding Packets}" Width="70"/>
+                                    <DataGridTextColumn Header="Pkts" Binding="{Binding Packets}" SortMemberPath="PacketsNum" Width="70"/>
                                     <DataGridTextColumn Header="Bytes" Binding="{Binding Bytes}" Width="68"/>
                                     <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="90"/>
                                     <DataGridTextColumn Header="In" Binding="{Binding InIf}" Width="75"/>
@@ -2097,19 +2227,21 @@ function Parse-RouterTelemetry {
                             <TextBlock Grid.Column="0" x:Name="TxtFwAuditTitle" Text="ALL DNS-RELATED FIREWALL &amp; NAT RULES" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                             <TextBox x:Name="TxtFwFilter" Grid.Column="1" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource AccentCyan}"
                                      BorderBrush="{DynamicResource BorderInput}" BorderThickness="1" Padding="8,5" FontSize="12"
-                                     ToolTip="Filter by table, chain, port (53/853/443), target, or interface"/>
+                                     ToolTip="Filter by table, chain, port (53/853/443), target, source/dest IP, or interface"/>
                         </Grid>
                         <DataGrid x:Name="GridFirewallAll" Grid.Row="1">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Table" Binding="{Binding Table}" Width="95"/>
-                                <DataGridTextColumn Header="Chain" Binding="{Binding Chain}" Width="160"/>
-                                <DataGridTextColumn Header="Pkts" Binding="{Binding Packets}" Width="72"/>
-                                <DataGridTextColumn Header="Bytes" Binding="{Binding Bytes}" Width="72"/>
-                                <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="92"/>
-                                <DataGridTextColumn Header="Proto" Binding="{Binding Proto}" Width="54"/>
-                                <DataGridTextColumn Header="In" Binding="{Binding InIf}" Width="72"/>
-                                <DataGridTextColumn Header="Out" Binding="{Binding OutIf}" Width="72"/>
-                                <DataGridTextColumn Header="Details" Binding="{Binding Details}" Width="*"/>
+                                <DataGridTextColumn Header="Table" Binding="{Binding Table}" Width="90"/>
+                                <DataGridTextColumn Header="Chain" Binding="{Binding Chain}" Width="135"/>
+                                <DataGridTextColumn Header="Pkts" Binding="{Binding Packets}" SortMemberPath="PacketsNum" Width="66"/>
+                                <DataGridTextColumn Header="Bytes" Binding="{Binding Bytes}" Width="64"/>
+                                <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="98"/>
+                                <DataGridTextColumn Header="Proto" Binding="{Binding Proto}" Width="52"/>
+                                <DataGridTextColumn Header="In" Binding="{Binding InIf}" Width="64"/>
+                                <DataGridTextColumn Header="Out" Binding="{Binding OutIf}" Width="64"/>
+                                <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="115"/>
+                                <DataGridTextColumn Header="Destination" Binding="{Binding Dest}" Width="115"/>
+                                <DataGridTextColumn Header="Details" Binding="{Binding Details}" Width="*" MinWidth="180"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -2176,6 +2308,8 @@ if ($script:ProfileStore.Profiles.Count -gt 0) {
 $script:WindowHandle       = [IntPtr]::Zero
 $script:CurrentTheme       = Get-WindowsAppTheme
 $script:RefreshInProgress  = $false
+$script:RefreshSeq         = 0
+$script:ActiveRefreshSeq   = 0
 $script:ActivePs           = $null
 $script:AsyncResult        = $null
 $script:SyncState          = [hashtable]::Synchronized(@{ SshPid = 0 })
@@ -2778,6 +2912,7 @@ function Open-ProfileManagerDialog {
 
     $res = $dlg.ShowDialog()
     if ($res -eq $true) {
+        Stop-ActiveTelemetryRefresh
         $script:HasData      = $false
         $script:LastHitRatio = 0.0
         Update-RadialGauge -Percent 0.0
@@ -2798,7 +2933,7 @@ function Update-FirewallFilterView {
         $filtered = New-Object System.Collections.Generic.List[object]
         foreach ($r in $script:AllDnsRules) {
             if ($null -eq $r) { continue }
-            $rowText = ($r.Table + ' ' + $r.Chain + ' ' + $r.Target + ' ' + $r.Proto + ' ' + $r.InIf + ' ' + $r.OutIf + ' ' + $r.Details).ToLowerInvariant()
+            $rowText = ($r.Table + ' ' + $r.Chain + ' ' + $r.Target + ' ' + $r.Proto + ' ' + $r.InIf + ' ' + $r.OutIf + ' ' + $r.Source + ' ' + $r.Dest + ' ' + $r.Details).ToLowerInvariant()
             if ($rowText.Contains($needle)) {
                 $filtered.Add($r)
             }
@@ -2816,7 +2951,7 @@ function Apply-TelemetryToUI {
     $script:LastEvictions    = [int64]$Data.Evictions
     $script:LastEngineNotice = [string]$Data.EngineNotice
 
-    $ctrl['MainHeaderTitle'].Text = ($Data.Hostname.ToUpperInvariant() + ' DNS & WIREGUARD Dashboard')
+    $ctrl['MainHeaderTitle'].Text = ($Data.Hostname.ToUpperInvariant() + ' DNS & WIREGUARD DASHBOARD')
     $ctrl['SubHeaderText'].Text   = ('{0}@{1}:{2} | {3} | DNS: {4} | Firewall: {5}' -f $script:CurrentProfile.RouterUser, $script:CurrentProfile.RouterHost, $script:CurrentProfile.RouterPort, $Data.PlatformLabel, $Data.DnsEngine, $Data.FwEngine)
 
     if ($Data.DnsEngine -eq 'Unbound') {
@@ -2974,6 +3109,10 @@ $pollTimer.Add_Tick({
         return
     }
     $pollTimer.Stop()
+    if ($script:ActiveRefreshSeq -ne $script:RefreshSeq) {
+        return
+    }
+
     $rawBackup = ''
     try {
         $result = $script:ActivePs.EndInvoke($script:AsyncResult)
@@ -3011,6 +3150,33 @@ $pollTimer.Add_Tick({
     }
 })
 
+function Stop-ActiveTelemetryRefresh {
+    $script:RefreshSeq++
+    $pollTimer.Stop()
+
+    $activeSshPid = [int]$script:SyncState.SshPid
+    if ($activeSshPid -gt 0) {
+        try {
+            $sshProc = Get-Process -Id $activeSshPid -ErrorAction SilentlyContinue
+            if ($null -ne $sshProc -and $sshProc.ProcessName -eq 'ssh') {
+                Stop-Process -Id $activeSshPid -Force -ErrorAction SilentlyContinue
+            }
+        } catch {}
+        $script:SyncState.SshPid = 0
+    }
+
+    if ($null -ne $script:ActivePs) {
+        try { $script:ActivePs.Stop() } catch {}
+        try { $script:ActivePs.Dispose() } catch {}
+        $script:ActivePs = $null
+    }
+
+    $script:AsyncResult           = $null
+    $script:RefreshInProgress     = $false
+    $ctrl['BtnRefresh'].IsEnabled = $true
+    $ctrl['BtnRefresh'].Content   = 'Refresh'
+}
+
 function Start-TelemetryRefresh {
     if ($script:RefreshInProgress) { return }
     $cfg = $script:CurrentProfile
@@ -3020,6 +3186,8 @@ function Start-TelemetryRefresh {
         return
     }
 
+    $script:RefreshSeq++
+    $script:ActiveRefreshSeq      = $script:RefreshSeq
     $script:RefreshInProgress     = $true
     $ctrl['BtnRefresh'].IsEnabled = $false
     $ctrl['BtnRefresh'].Content   = 'Querying...'
@@ -3151,6 +3319,7 @@ $ctrl['CmbProfile'].Add_SelectionChanged({
     if ($script:SuppressProfileEvt) { return }
     $sel = $ctrl['CmbProfile'].SelectedItem
     if ($null -ne $sel) {
+        Stop-ActiveTelemetryRefresh
         $script:CurrentProfile = $sel
         $script:ProfileStore.ActiveProfile = $sel.Name
         Save-RouterProfiles -Store $script:ProfileStore
@@ -3188,8 +3357,9 @@ $ctrl['BtnCopyReport'].Add_Click({
         $resetTimer = New-Object System.Windows.Threading.DispatcherTimer
         $resetTimer.Interval = [TimeSpan]::FromSeconds(1.5)
         $resetTimer.Add_Tick({
+            param($sender, $e)
             $ctrl['BtnCopyReport'].Content = 'Copy'
-            $this.Stop()
+            $sender.Stop()
         })
         $resetTimer.Start()
     }
@@ -3214,24 +3384,7 @@ $Window.Add_Loaded({
 
 $Window.Add_Closed({
     $autoTimer.Stop()
-    $pollTimer.Stop()
-
-    $activeSshPid = [int]$script:SyncState.SshPid
-    if ($activeSshPid -gt 0) {
-        try {
-            $sshProc = Get-Process -Id $activeSshPid -ErrorAction SilentlyContinue
-            if ($null -ne $sshProc -and $sshProc.ProcessName -eq 'ssh') {
-                Stop-Process -Id $activeSshPid -Force -ErrorAction SilentlyContinue
-            }
-        } catch {}
-        $script:SyncState.SshPid = 0
-    }
-
-    if ($null -ne $script:ActivePs) {
-        try { $script:ActivePs.Stop() } catch {}
-        try { $script:ActivePs.Dispose() } catch {}
-        $script:ActivePs = $null
-    }
+    Stop-ActiveTelemetryRefresh
 })
 
 try {
