@@ -1,6 +1,6 @@
 <#PSScriptInfo
 
-.VERSION 1.0.2
+.VERSION 1.0.3
 
 .GUID be258963-0c05-4b09-bd95-100092ef9ab7
 
@@ -17,6 +17,10 @@
 .PROJECTURI https://github.com/2civics/Router-DNS-Dashboard
 
 .RELEASENOTES
+1.0.3 - ASUS and multi-profile SSH connection fixes
+- Fix a connection crash on ASUS routers (such as the ZenWiFi XT8) and Entware setups by using the router's built-in system shell
+- Fix SSH login failures when using a router-specific private key file alongside other saved keys on Windows
+
 1.0.2 - DNS Redirected (Port 53) counter
 - Add DNS Redirected counter to track port 53 bypass attempts intercepted via NAT (iptables, nftables, and BSD pf)
 - Include DNS Redirected count in the UI summary bar and copied clipboard report
@@ -43,6 +47,8 @@
     Universal Router DNS Cache & WireGuard Dashboard (WPF)
 .DESCRIPTION
     A Windows desktop app that connects to your router over SSH to show how well DNS caching is working, where lookups are sent, WireGuard VPN activity, and DNS firewall rules. Auto-detects GL.iNet, OpenWrt, Merlin, UniFi, and pfSense/OPNsense, saves multiple router profiles, and adapts to Dark or Light mode.
+
+
 
 
 
@@ -3256,13 +3262,14 @@ function Start-TelemetryRefresh {
             $argParts.Add('-o ServerAliveCountMax=2')
             $argParts.Add(('-p ' + $prof.RouterPort))
             if (-not [string]::IsNullOrWhiteSpace($prof.SshKeyPath) -and (Test-Path -LiteralPath $prof.SshKeyPath)) {
+                $argParts.Add('-o IdentitiesOnly=yes')
                 $argParts.Add(('-i "' + $prof.SshKeyPath + '"'))
             }
             $argParts.Add(('"' + $prof.RouterUser + '@' + $prof.RouterHost + '"'))
             if ($prof.UseSudo) {
-                $argParts.Add('"sudo -n sh -s"')
+                $argParts.Add('"sudo -n /bin/sh -s"')
             } else {
-                $argParts.Add('"sh -s"')
+                $argParts.Add('"/bin/sh -s"')
             }
             $psi.Arguments = ($argParts -join ' ')
 

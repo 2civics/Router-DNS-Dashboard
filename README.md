@@ -1,7 +1,7 @@
 # Router DNS Dashboard
 
 [![PowerShell Gallery](https://img.shields.io/powershellgallery/v/Router_DNSDashboard?label=PowerShell%20Gallery&color=0078D6&cacheSeconds=3600)](https://www.powershellgallery.com/packages/Router_DNSDashboard/)
-[![GitHub Release](https://img.shields.io/github/v/release/2civics/Router-DNS-Dashboard?label=GitHub%20Release&color=2EA44F&cacheSeconds=3600)](https://github.com/2civics/Router-DNS-Dashboard/releases/tag/v1.0.2)
+[![GitHub Release](https://img.shields.io/github/v/release/2civics/Router-DNS-Dashboard?label=GitHub%20Release&color=2EA44F&cacheSeconds=3600)](https://github.com/2civics/Router-DNS-Dashboard/releases/tag/v1.0.3)
 [![PowerShell 5.1 | 7.x](https://img.shields.io/badge/PowerShell-5.1%20%7C%207.x-5391FE)](https://www.powershellgallery.com/packages/Router_DNSDashboard/)
 [![Platform Windows](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6)](https://github.com/2civics/Router-DNS-Dashboard)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -206,6 +206,11 @@ $Shortcut.Save()
   Delete `%APPDATA%\RouterDnsDashboard\profiles.json` and relaunch the app to trigger the First-Time Setup dialog again.
 
   ## Release Notes
+
+## 1.0.3 - ASUS and multi-profile SSH connection fixes
+
+- Fix a connection crash on ASUS routers (such as the ZenWiFi XT8) and Entware setups by using the router's built-in system shell
+- Fix SSH login failures when using a router-specific private key file alongside other saved keys on Windows
 
 ## 1.0.2 - DNS Redirected (Port 53) counter
 
