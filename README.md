@@ -86,13 +86,22 @@ Router_DNSDashboard
 
 ### Option 2: Download from GitHub
 
-Download `Router_DNSDashboard.ps1` from the [v1.0.0 Release](https://github.com/2civics/Router-DNS-Dashboard/releases/tag/v1.0.0) or clone the repository:
+Download `Router_DNSDashboard.ps1` from the [v1.0.0 Release](https://github.com/2civics/Router-DNS-Dashboard/releases/latest) or clone the repository:
 
 ```powershell
 git clone https://github.com/2civics/Router-DNS-Dashboard.git
 cd Router-DNS-Dashboard
 .\Router_DNSDashboard.ps1
 ```
+
+## Installation (Windows Installer & Executable)
+
+Download the latest Windows installer (`*-Setup-*.exe`) from the **[Latest Release](https://github.com/2civics/Router-DNS-Dashboard/releases/latest)** page.
+
+- **Native `.exe` launcher:** Installs a standard Windows executable with Start Menu (and optional Desktop) shortcuts—no manual script execution required.
+- **Automatic PowerShell 7.x setup:** Requires **PowerShell 7.x**. If it isn't installed on your PC, the installer will prompt to download and install it for you automatically (via `winget` or the official PowerShell GitHub release).
+- **Open-source transparency:** The installer also places the original `.ps1` source script (along with `LICENSE` and `README.md`) inside the installation directory (`%LOCALAPPDATA%\Programs\<AppName>`), so you can inspect, audit, or run the script directly anytime.
+---
 
 ### First-Time Setup
 
