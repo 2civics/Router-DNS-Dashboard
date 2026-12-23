@@ -1,7 +1,7 @@
 # Router DNS Dashboard
 
 [![PowerShell Gallery](https://img.shields.io/powershellgallery/v/Router_DNSDashboard?label=PowerShell%20Gallery&color=0078D6&cacheSeconds=3600)](https://www.powershellgallery.com/packages/Router_DNSDashboard/)
-[![GitHub Release](https://img.shields.io/github/v/release/2civics/Router-DNS-Dashboard?label=GitHub%20Release&color=2EA44F&cacheSeconds=3600)](https://github.com/2civics/Router-DNS-Dashboard/releases/tag/v1.0.3)
+[![GitHub Release](https://img.shields.io/github/v/release/2civics/Router-DNS-Dashboard?label=GitHub%20Release&color=2EA44F&cacheSeconds=3600)](https://github.com/2civics/Router-DNS-Dashboard/releases/latest)
 [![PowerShell 5.1 | 7.x](https://img.shields.io/badge/PowerShell-5.1%20%7C%207.x-5391FE)](https://www.powershellgallery.com/packages/Router_DNSDashboard/)
 [![Platform Windows](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6)](https://github.com/2civics/Router-DNS-Dashboard)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -215,6 +215,11 @@ $Shortcut.Save()
   Delete `%APPDATA%\RouterDnsDashboard\profiles.json` and relaunch the app to trigger the First-Time Setup dialog again.
 
   ## Release Notes
+
+### What's New in v1.0.4
+
+- **Code signing:** Now signed with Microsoft Azure Artifact Signing (Authenticode).
+- **No functional changes:** Same code and behavior as the previous version—this patch bump is strictly to ship the signed release.
 
 ## 1.0.3 - ASUS and multi-profile SSH connection fixes
 
